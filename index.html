@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>UPS612 Workbench: 8051 ASM, ATmega328P C &amp; C++</title>
+    <script>
+      if (window.self === window.top) {
+        window.location.replace("https://qaswarh.github.io/4any1/");
+      }
+    </script>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <h1>UPS612 Firmware Workbench</h1>
+        <span class="subtitle"
+          >HFi612_*.asm &rarr; ATmega328P (5V) Simulator, Reference &amp; 150-Q
+          Quiz</span
+        >
+      </div>
+      <nav class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="simulator">
+          1. Simulator
+        </button>
+        <button class="tab-btn" data-tab="ref-asm">2. 8051 ASM Ref</button>
+        <button class="tab-btn" data-tab="ref-c">3. ATmega328P C Ref</button>
+        <button class="tab-btn" data-tab="ref-cpp">
+          4. ATmega328P C++ Ref
+        </button>
+        <button class="tab-btn" data-tab="quiz">5. 150-Q Quiz</button>
+        <button class="tab-btn" data-tab="pinout">
+          6. Pinout &amp; Wiring
+        </button>
+        <button class="tab-btn" data-tab="scenarios">7. Fault Lab</button>
+      </nav>
+    </header>
+
+    <!-- ==================== TAB 1: SIMULATOR ==================== -->
+    <main id="tab-simulator" class="tab-panel active">
+      <section class="sim-controls card">
+        <div class="control-group">
+          <label for="bat-slider">
+            Battery Voltage: <strong id="bat-volts-display">12.60 V</strong>
+            <span class="badge" id="bat-adc-display"
+              >bvulr: 183 | AVR ADC: 516</span
+            >
+          </label>
+          <input
+            type="range"
+            id="bat-slider"
+            min="7.5"
+            max="20.5"
+            step="0.1"
+            value="12.6"
+          />
+          <div class="preset-btns">
+            <button class="btn-xs" data-v="7.8">&lt;8V Cutoff</button>
+            <button class="btn-xs" data-v="10.1">&lt;10.3V End</button>
+            <button class="btn-xs" data-v="11.0">&lt;11.24V Low</button>
+            <button class="btn-xs" data-v="12.6">12.6V Nom</button>
+            <button class="btn-xs" data-v="13.9">&gt;13.8V Full</button>
+            <button class="btn-xs" data-v="19.5">&gt;19.2V Lockout</button>
+          </div>
+        </div>
+
+        <div class="control-group toggles">
+          <label class="toggle-item">
+            <input type="checkbox" id="toggle-ac" checked />
+            <span>AC Mains Present (Uncheck to run 50Hz Inverter)</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="toggle-ol" />
+            <span>Overload Fault (<code>OLOADP = 0</code>)</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="toggle-fast" checked />
+            <span>Fast-Forward Timers (10x sec/hsec)</span>
+          </label>
+        </div>
+
+        <div class="control-group transport">
+          <button id="btn-play" class="btn-primary">Pause</button>
+          <button id="btn-back" class="btn-secondary" title="Rewind 1 ms state">
+            &larr; Step -1 ms
+          </button>
+          <button
+            id="btn-step"
+            class="btn-secondary"
+            title="Advance 1 ms state"
+          >
+            Step +1 ms &rarr;
+          </button>
+          <button id="btn-reset" class="btn-danger">MCU Reset</button>
+          <div class="slot-readout">
+            Tick: <strong id="tick-display">0 ms</strong> | Slot:
+            <strong id="slot-display">msec0</strong> | Mode:
+            <strong id="mode-display">BOOT</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="sim-grid">
+        <div class="col-left">
+          <div class="card">
+            <h2>ATmega328P &amp; 8051 Hardware Pins</h2>
+            <div class="led-grid">
+              <div class="pin-box" id="pin-acrly">
+                <span class="dot"></span>AC Relay (P1.7 / PB0)
+              </div>
+              <div class="pin-box" id="pin-achled">
+                <span class="dot"></span>AC/Chg LED (P1.5 / PD7)
+              </div>
+              <div class="pin-box" id="pin-bdsled">
+                <span class="dot"></span>Bat LED (P1.4 / PD6)
+              </div>
+              <div class="pin-box" id="pin-ovrled">
+                <span class="dot"></span>Overload LED (P1.3 / PD5)
+              </div>
+              <div class="pin-box" id="pin-buzzer">
+                <span class="dot"></span>Buzzer (P1.6 / PB1)
+              </div>
+              <div class="pin-box" id="pin-fan">
+                <span class="dot"></span>Cooling Fan (P1.2 / PD4)
+              </div>
+              <div class="pin-box" id="pin-chghsd">
+                <span class="dot"></span>Chg Enable (P3.4 / PB4)
+              </div>
+              <div class="pin-box" id="pin-invhsd">
+                <span class="dot"></span>HF Inv Enable (P3.5 / PB5)
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>50 Hz H-Bridge Gate Waveforms (Q0 &amp; Q1)</h2>
+            <canvas id="scope-canvas" width="520" height="150"></canvas>
+            <p class="hint">
+              Tip: Uncheck <strong>AC Mains Present</strong> above to switch to
+              Battery Mode and watch Q0/Q1 alternate every 10 ms.
+            </p>
+          </div>
+
+          <div class="card">
+            <h2>8051 Bit Flags &amp; Countdown Registers</h2>
+            <div class="flags-grid" id="flags-container"></div>
+            <div class="regs-bar" id="regs-container"></div>
+          </div>
+          <div class="card">
+            <div class="code-header">
+              <h2>ATmega328P Serial Monitor (115200 Baud - Slot msec4)</h2>
+              <button id="btn-clear-uart" class="btn-xs">Clear Log</button>
+            </div>
+            <div id="uart-console" class="uart-box"></div>
+          </div>
+        </div>
+
+        <div class="col-right card">
+          <div class="code-header">
+            <h2>
+              Active Slot Code:
+              <span id="code-slot-title">HFi612_msec0.asm</span>
+            </h2>
+            <div class="lang-switch">
+              <button class="lang-btn active" data-lang="asm">8051 ASM</button>
+              <button class="lang-btn" data-lang="c">ATmega328P C</button>
+              <button class="lang-btn" data-lang="cpp">ATmega328P C++</button>
+            </div>
+          </div>
+          <pre class="code-block"><code id="code-viewer"></code></pre>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==================== TABS 2, 3, 4: DEDICATED LANGUAGE REFERENCES ==================== -->
+    <main id="tab-ref-asm" class="tab-panel">
+      <section class="card">
+        <div class="glossary-header">
+          <div>
+            <h2>
+              8051 Assembly Instruction &amp; Directive Reference (HFi612_*.asm)
+            </h2>
+            <p class="hint">
+              Complete breakdown of every instruction, SFR, and directive used
+              in your UPS612 source files.
+            </p>
+          </div>
+          <div
+            id="ref-quiz-return-bar"
+            class="hidden"
+            style="
+              margin-bottom: 0.85rem;
+              padding: 0.6rem 0.85rem;
+              background: rgba(56, 189, 248, 0.14);
+              border: 1px solid var(--accent);
+              border-radius: 6px;
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+            "
+          >
+            <span
+              id="ref-quiz-return-label"
+              style="font-size: 0.85rem; color: var(--text)"
+              >Viewing term from Quiz</span
+            >
+            <button type="button" class="btn-primary btn-back-to-quiz">
+              &larr; Back to Quiz
+            </button>
+          </div>
+          <input
+            type="text"
+            class="ref-search"
+            data-target="asm"
+            placeholder="Search 8051 instructions (e.g., djnz, cjne, setb, reti)..."
+          />
+        </div>
+        <div id="ref-list-asm" class="glossary-grid"></div>
+      </section>
+    </main>
+
+    <main id="tab-ref-c" class="tab-panel">
+      <section class="card">
+        <div class="glossary-header">
+          <div>
+            <h2>
+              ATmega328P Bare-Metal C Reference (Registers, Bitwise &amp; ISRs)
+            </h2>
+            <p class="hint">
+              How 8051 hardware operations map to AVR-GCC C registers (PORTB,
+              DDRD, TCCR1B, ADCSRA).
+            </p>
+          </div>
+          <div
+            id="ref-quiz-return-bar"
+            class="hidden"
+            style="
+              margin-bottom: 0.85rem;
+              padding: 0.6rem 0.85rem;
+              background: rgba(56, 189, 248, 0.14);
+              border: 1px solid var(--accent);
+              border-radius: 6px;
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+            "
+          >
+            <span
+              id="ref-quiz-return-label"
+              style="font-size: 0.85rem; color: var(--text)"
+              >Viewing term from Quiz</span
+            >
+            <button type="button" class="btn-primary btn-back-to-quiz">
+              &larr; Back to Quiz
+            </button>
+          </div>
+          <input
+            type="text"
+            class="ref-search"
+            data-target="c"
+            placeholder="Search AVR C keywords (e.g., DDRB, ISR, OCR1A, bitmask)..."
+          />
+        </div>
+        <div id="ref-list-c" class="glossary-grid"></div>
+      </section>
+    </main>
+
+    <main id="tab-ref-cpp" class="tab-panel">
+      <section class="card">
+        <div class="glossary-header">
+          <div>
+            <h2>
+              ATmega328P Modern C++ Reference (Zero-Overhead Embedded Idioms)
+            </h2>
+            <p class="hint">
+              Type-safe C++17 constructs used in UPS612_ATmega328P.ino that
+              compile down to single AVR instructions.
+            </p>
+          </div>
+          <div
+            id="ref-quiz-return-bar"
+            class="hidden"
+            style="
+              margin-bottom: 0.85rem;
+              padding: 0.6rem 0.85rem;
+              background: rgba(56, 189, 248, 0.14);
+              border: 1px solid var(--accent);
+              border-radius: 6px;
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+            "
+          >
+            <span
+              id="ref-quiz-return-label"
+              style="font-size: 0.85rem; color: var(--text)"
+              >Viewing term from Quiz</span
+            >
+            <button type="button" class="btn-primary btn-back-to-quiz">
+              &larr; Back to Quiz
+            </button>
+          </div>
+          <input
+            type="text"
+            class="ref-search"
+            data-target="cpp"
+            placeholder="Search C++ features (e.g., constexpr, namespace, noexcept, template)..."
+          />
+        </div>
+        <div id="ref-list-cpp" class="glossary-grid"></div>
+      </section>
+    </main>
+
+    <!-- ==================== TAB 5: 150-QUESTION QUIZ ==================== -->
+    <main id="tab-quiz" class="tab-panel">
+      <section class="card quiz-card">
+        <div class="quiz-header">
+          <h2>UPS612 Mastery Quiz (150 Questions: 50 ASM / 50 C / 50 C++)</h2>
+          <div class="quiz-filters">
+            <select id="quiz-topic">
+              <option value="all">All Topics (150 Questions)</option>
+              <option value="asm">8051 Assembly (50 Questions)</option>
+              <option value="c">ATmega328P Bare-Metal C (50 Questions)</option>
+              <option value="cpp">ATmega328P Modern C++ (50 Questions)</option>
+            </select>
+            <select id="quiz-count">
+              <option value="10">10-Question Drill</option>
+              <option value="25">25-Question Test</option>
+              <option value="50" selected>Full 50-Question Exam</option>
+              <option value="150">Marathon (All 150)</option>
+            </select>
+            <button id="btn-new-quiz" class="btn-secondary">New Quiz</button>
+          </div>
+        </div>
+        <div id="quiz-progress" class="quiz-progress">Question 1 of 50</div>
+        <div id="quiz-body"></div>
+        <div id="quiz-feedback" class="quiz-feedback hidden"></div>
+        <div class="quiz-footer" style="justify-content: space-between">
+          <button id="btn-prev-q" class="btn-secondary hidden">
+            &larr; Prev Question
+          </button>
+          <button id="btn-next-q" class="btn-primary hidden">
+            Next Question &rarr;
+          </button>
+        </div>
+      </section>
+    </main>
+    <main id="tab-pinout" class="tab-panel">
+      <section class="card">
+        <div class="code-header">
+          <div>
+            <h2>
+              Interactive 8051 (DIP-40) &harr; ATmega328P (DIP-28 / Arduino) Pin
+              Mapper
+            </h2>
+            <p class="hint">
+              Click any UPS612 signal below to trace its physical pin, active
+              polarity, and register code.
+            </p>
+          </div>
+          <div id="pinout-filter" class="lang-switch">
+            <button class="pin-cat-btn lang-btn active" data-cat="all">
+              All Signals
+            </button>
+            <button class="pin-cat-btn lang-btn" data-cat="inverter">
+              50Hz Inverter
+            </button>
+            <button class="pin-cat-btn lang-btn" data-cat="ac">
+              AC &amp; Charger
+            </button>
+            <button class="pin-cat-btn lang-btn" data-cat="ui">
+              LEDs &amp; Buzzer
+            </button>
+          </div>
+        </div>
+
+        <div class="pinout-stage">
+          <div class="chip-box">
+            <h3>8051 (AT89C51 / S52 - DIP-40)</h3>
+            <div id="chip-8051" class="dip-pkg"></div>
+          </div>
+
+          <div class="signal-bus">
+            <h3>UPS612 Signal Trace</h3>
+            <div id="signal-list" class="signal-list"></div>
+            <div id="pin-detail-card" class="pin-detail"></div>
+          </div>
+
+          <div class="chip-box">
+            <h3>ATmega328P (DIP-28 / Uno / Nano)</h3>
+            <div id="chip-avr" class="dip-pkg"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <main id="tab-scenarios" class="tab-panel">
+      <section class="card">
+        <div class="code-header">
+          <div>
+            <h2>UPS612 Guided Troubleshooting &amp; Fault Lab</h2>
+            <p class="hint">
+              Inject a real firmware fault into the live simulator, inspect the
+              flags &amp; scope, then verify your diagnosis.
+            </p>
+          </div>
+        </div>
+
+        <div id="scenario-list" class="glossary-grid"></div>
+
+        <div
+          id="active-challenge-box"
+          class="pin-detail hidden"
+          style="margin-top: 1.25rem"
+        >
+          <h3
+            id="chal-title"
+            style="color: var(--amber); margin-bottom: 0.4rem"
+          ></h3>
+          <p id="chal-symptom" style="margin-bottom: 0.75rem"></p>
+          <div style="display: flex; gap: 0.5rem; margin-bottom: 0.85rem">
+            <button id="btn-jump-sim" class="btn-primary">
+              Inspect in Live Simulator &rarr;
+            </button>
+          </div>
+          <div id="chal-options" class="quiz-options"></div>
+          <div id="chal-feedback" class="quiz-feedback hidden"></div>
+        </div>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
